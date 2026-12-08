@@ -284,7 +284,6 @@ build/
 # Results (large files)
 results/raw/*.json
 !results/raw/.gitkeep
-results/figures/*.png
 !results/figures/.gitkeep
 
 # Logs
