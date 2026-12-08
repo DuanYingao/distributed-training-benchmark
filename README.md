@@ -1,6 +1,3 @@
-## README.md
-
-```markdown
 # 多卡分布式训练系统瓶颈分析：FSDP vs DeepSpeed ZeRO with Megatron TP Baseline
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -26,7 +23,7 @@
 
 ## 📈 结果可视化
 
- ![Analysis](results/figures/analysis.png) 
+![Analysis](results/figures/analysis.png)
 
 *左上: 显存-吞吐权衡 | 右上: 通信占比 | 左下: 带宽利用率 | 右下: 显存分解*
 
@@ -232,7 +229,7 @@ jupyter notebook notebooks/01_analysis.ipynb
 ---
 
 **如果这个项目对你有帮助，请给个 ⭐ Star！**
-```
+
 
 ---
 
