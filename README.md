@@ -1,5 +1,3 @@
-## README.md
-
 ```markdown
 # 多卡分布式训练系统瓶颈分析：FSDP vs DeepSpeed ZeRO with Megatron TP Baseline
 
@@ -24,6 +22,12 @@
 
 *注：TP=2 使用简化模型（12层 ParallelLinear），仅用于通信模式验证，非完整 GPT-2。
 
+## 📈 结果可视化
+
+![Analysis](results/figures/analysis.png)
+
+*左上: 显存-吞吐权衡 | 右上: 通信占比 | 左下: 带宽利用率 | 右下: 显存分解*
+
 ### 关键结论
 
 1. **显存-通信 Trade-off**：ZeRO-3 相比 DDP 降低峰值显存 **24.7%**（9.28→6.99 GB），但通信开销增加 **13%**，在 PCIe 带宽限制下吞吐下降 **17%**。
@@ -33,6 +37,84 @@
 3. **张量并行的硬件依赖**：Megatron TP=2 在 PCIe（~16GB/s）下通信占比 **38.6%**，若迁移至 NVLink（~600GB/s）预计加速 **5-10 倍**，验证 **TP 必须配合高带宽互联**。
 
 4. **ZeRO-2 是甜点**：在 2×T4 场景下，ZeRO-2 以 **22% 通信占比** 实现 **2.12 steps/s** 吞吐，显存节省 **37%**，是性价比最优策略。
+
+## 🔬 实验设计
+
+### 模型配置
+
+- **架构**: GPT-2 (Decoder-only Transformer)
+- **规模**: 124M (small) / 350M (medium)
+- **序列长度**: 512
+- **精度**: FP16 (T4 不支持 BF16)
+
+### 硬件环境
+
+| 组件 | 规格 |
+|------|------|
+| GPU | 2× NVIDIA T4 |
+| 显存 | 16 GB/GPU |
+| 互联 | PCIe 3.0 x16 (~16 GB/s) |
+| 无 NVLink | 强制走 PCIe P2P |
+
+### 评估指标
+
+| 指标 | 说明 | 计算方式 |
+|------|------|---------|
+| **Throughput** | 训练吞吐 | steps/s 或 tokens/s |
+| **Peak Memory** | 峰值显存 | `torch.cuda.max_memory_allocated()` |
+| **Comm Ratio** | 通信占比 | 通信时间 / 总时间 |
+| **Comm Bandwidth** | 通信带宽 | 通信量 / 通信时间 |
+| **MFU** | 模型算力利用率 | 实际 FLOPs / 峰值 FLOPs |
+
+
+## 🎯 使用场景推荐
+
+### 场景 1：显存不足，追求稳定训练
+**推荐**: ZeRO-2 或 ZeRO-3
+- 显存节省 37-50%
+- 通信开销可控（22%）
+- 避免 OOM
+
+### 场景 2：PyTorch 原生，快速迭代
+**推荐**: FSDP-Full (避免 FSDP-Grad)
+- 代码简洁，无需 DeepSpeed
+- 注意：通信效率低于 ZeRO，需接受 40% 通信占比
+
+### 场景 3：超大模型（100B+），极致性能
+**推荐**: Megatron TP + PP + DP
+- **必须配合 NVLink/InfiniBand**
+- PCIe 下 TP 性能崩塌（本项目验证）
+
+### 场景 4：边缘设备/低成本训练
+**推荐**: ZeRO-Offload
+- CPU offload 进一步降低显存
+- 吞吐下降 50%，但可训练更大模型
+
+## 🧠 技术洞察
+
+### 1. 通信-计算重叠（Communication-Computation Overlap）
+
+DeepSpeed 的 `overlap_comm` 和 `contiguous_gradients` 显著优于 FSDP 默认配置：
+- ZeRO-2: 22% 通信占比
+- FSDP-Grad: 55% 通信占比
+
+**优化建议**: 启用 `overlap_param_gather` 和 `reduce_bucket_size` 调优。
+
+### 2. 显存碎片（Memory Fragmentation）
+
+观察 `peak_mem_reserved` vs `peak_mem_allocated`:
+- DDP: 9.28 GB allocated vs 9.60 GB reserved（碎片 3.4%）
+- FSDP-Full: 7.58 GB allocated vs 8.40 GB reserved（碎片 10.8%）
+
+**优化建议**: 定期 `torch.cuda.empty_cache()` 或使用 ` expandable_segments`。
+
+### 3. PCIe vs NVLink 的量化差异
+
+| 互联 | 带宽 | TP=2 预期加速 | 实际验证 |
+|------|------|--------------|---------|
+| PCIe 3.0 x16 | ~16 GB/s | 1.0x (baseline) | 本项目 |
+| NVLink (A100) | ~600 GB/s | 5-10x | 待验证 |
+| InfiniBand HDR | ~200 GB/s | 3-5x | 待验证 |
 
 ## 🛠️ 快速开始（Quick Start）
 
@@ -116,89 +198,6 @@ jupyter notebook notebooks/01_analysis.ipynb
 └── docs/                    # 文档
     └── REPORT.md            # 详细实验报告
 ```
-
-## 🔬 实验设计
-
-### 模型配置
-
-- **架构**: GPT-2 (Decoder-only Transformer)
-- **规模**: 124M (small) / 350M (medium)
-- **序列长度**: 512
-- **精度**: FP16 (T4 不支持 BF16)
-
-### 硬件环境
-
-| 组件 | 规格 |
-|------|------|
-| GPU | 2× NVIDIA T4 |
-| 显存 | 16 GB/GPU |
-| 互联 | PCIe 3.0 x16 (~16 GB/s) |
-| 无 NVLink | 强制走 PCIe P2P |
-
-### 评估指标
-
-| 指标 | 说明 | 计算方式 |
-|------|------|---------|
-| **Throughput** | 训练吞吐 | steps/s 或 tokens/s |
-| **Peak Memory** | 峰值显存 | `torch.cuda.max_memory_allocated()` |
-| **Comm Ratio** | 通信占比 | 通信时间 / 总时间 |
-| **Comm Bandwidth** | 通信带宽 | 通信量 / 通信时间 |
-| **MFU** | 模型算力利用率 | 实际 FLOPs / 峰值 FLOPs |
-
-## 📈 结果可视化
-
-![Analysis](results/figures/analysis.png)
-
-*左上: 显存-吞吐权衡 | 右上: 通信占比 | 左下: 带宽利用率 | 右下: 显存分解*
-
-## 🎯 使用场景推荐
-
-### 场景 1：显存不足，追求稳定训练
-**推荐**: ZeRO-2 或 ZeRO-3
-- 显存节省 37-50%
-- 通信开销可控（22%）
-- 避免 OOM
-
-### 场景 2：PyTorch 原生，快速迭代
-**推荐**: FSDP-Full (避免 FSDP-Grad)
-- 代码简洁，无需 DeepSpeed
-- 注意：通信效率低于 ZeRO，需接受 40% 通信占比
-
-### 场景 3：超大模型（100B+），极致性能
-**推荐**: Megatron TP + PP + DP
-- **必须配合 NVLink/InfiniBand**
-- PCIe 下 TP 性能崩塌（本项目验证）
-
-### 场景 4：边缘设备/低成本训练
-**推荐**: ZeRO-Offload
-- CPU offload 进一步降低显存
-- 吞吐下降 50%，但可训练更大模型
-
-## 🧠 技术洞察
-
-### 1. 通信-计算重叠（Communication-Computation Overlap）
-
-DeepSpeed 的 `overlap_comm` 和 `contiguous_gradients` 显著优于 FSDP 默认配置：
-- ZeRO-2: 22% 通信占比
-- FSDP-Grad: 55% 通信占比
-
-**优化建议**: 启用 `overlap_param_gather` 和 `reduce_bucket_size` 调优。
-
-### 2. 显存碎片（Memory Fragmentation）
-
-观察 `peak_mem_reserved` vs `peak_mem_allocated`:
-- DDP: 9.28 GB allocated vs 9.60 GB reserved（碎片 3.4%）
-- FSDP-Full: 7.58 GB allocated vs 8.40 GB reserved（碎片 10.8%）
-
-**优化建议**: 定期 `torch.cuda.empty_cache()` 或使用 ` expandable_segments`。
-
-### 3. PCIe vs NVLink 的量化差异
-
-| 互联 | 带宽 | TP=2 预期加速 | 实际验证 |
-|------|------|--------------|---------|
-| PCIe 3.0 x16 | ~16 GB/s | 1.0x (baseline) | 本项目 |
-| NVLink (A100) | ~600 GB/s | 5-10x | 待验证 |
-| InfiniBand HDR | ~200 GB/s | 3-5x | 待验证 |
 
 ## 📚 相关资源
 
