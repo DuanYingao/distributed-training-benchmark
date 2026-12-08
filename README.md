@@ -26,7 +26,7 @@
 
 ## 📈 结果可视化
 
-![Analysis](results/figures/analysis.png)
+ ![Analysis](results/figures/analysis.png) 
 
 *左上: 显存-吞吐权衡 | 右上: 通信占比 | 左下: 带宽利用率 | 右下: 显存分解*
 
@@ -285,6 +285,7 @@ build/
 results/raw/*.json
 !results/raw/.gitkeep
 !results/figures/.gitkeep
+!results/figures/analysis.png
 
 # Logs
 *.log
