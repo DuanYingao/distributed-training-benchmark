@@ -1,3 +1,5 @@
+## README.md
+
 ```markdown
 # 多卡分布式训练系统瓶颈分析：FSDP vs DeepSpeed ZeRO with Megatron TP Baseline
 
@@ -38,6 +40,13 @@
 
 4. **ZeRO-2 是甜点**：在 2×T4 场景下，ZeRO-2 以 **22% 通信占比** 实现 **2.12 steps/s** 吞吐，显存节省 **37%**，是性价比最优策略。
 
+## 🛠️ 快速开始（Quick Start）
+
+### 环境要求
+
+- **硬件**: 2× NVIDIA T4 (16GB) 或任意多卡 GPU 环境
+- **软件**: PyTorch 2.1.0+, CUDA 11.8+, Python 3.8+
+
 ## 🔬 实验设计
 
 ### 模型配置
@@ -65,7 +74,6 @@
 | **Comm Ratio** | 通信占比 | 通信时间 / 总时间 |
 | **Comm Bandwidth** | 通信带宽 | 通信量 / 通信时间 |
 | **MFU** | 模型算力利用率 | 实际 FLOPs / 峰值 FLOPs |
-
 
 ## 🎯 使用场景推荐
 
@@ -115,13 +123,6 @@ DeepSpeed 的 `overlap_comm` 和 `contiguous_gradients` 显著优于 FSDP 默认
 | PCIe 3.0 x16 | ~16 GB/s | 1.0x (baseline) | 本项目 |
 | NVLink (A100) | ~600 GB/s | 5-10x | 待验证 |
 | InfiniBand HDR | ~200 GB/s | 3-5x | 待验证 |
-
-## 🛠️ 快速开始（Quick Start）
-
-### 环境要求
-
-- **硬件**: 2× NVIDIA T4 (16GB) 或任意多卡 GPU 环境
-- **软件**: PyTorch 2.1.0+, CUDA 11.8+, Python 3.8+
 
 ### 安装依赖
 
